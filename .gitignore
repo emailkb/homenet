@@ -1,0 +1,15 @@
+# Environment and caches
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+
+# Private to this network: device names, MAC addresses, join/leave history, logs
+data/*
+!data/.gitkeep
+make_snapshot.py
+*.log
+
+# Secrets never belong here (they live in the macOS Keychain), but just in case
+.env
+*.pem
