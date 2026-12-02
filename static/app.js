@@ -4,6 +4,7 @@
    nothing from the network is ever parsed as HTML. Re-rendering never steals focus from an input,
    never replaces a button mid-click, and pauses while you are selecting text. */
 
+const DEMO = new URLSearchParams(location.search).has('demo');   // /?demo=1 runs on invented data
 const ui = { sort: { key: 'ip', dir: 1 }, filter: 'all', q: '', confirm: null, editing: null };
 let data = null, prev = null, queries = [];
 let conn = 'connecting';                 // connecting | live | down
@@ -54,6 +55,7 @@ const prompt = (cmd, extra) => h('div', { class: 'prompt' }, h('span', { class: 
 
 // ---------- actions ----------
 async function act(path, body) {
+  if (DEMO) { logLine(`demo: ${path} not sent, nothing changed`, 'warnl'); renderLog(); setConfirm(null); ui.editing = null; toast('demo mode: nothing was changed'); return; }
   try {
     const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Homenet': '1' }, body: JSON.stringify(body || {}) });
     if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(typeof e.detail === 'string' ? e.detail : r.statusText); }
@@ -71,7 +73,8 @@ function setConfirm(key) {
 let toastTimer;
 function toast(msg) {
   const t = $('toast');
-  t.textContent = `error: ${msg}`; t.hidden = false;
+  t.textContent = msg.startsWith('demo') ? msg : `error: ${msg}`; t.hidden = false;
+  t.classList.toggle('info', msg.startsWith('demo'));
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 5000);
 }
 function logLine(text, cls) {
@@ -83,6 +86,7 @@ function logLine(text, cls) {
 function badgeState() {
   if (!data) return ['snap', 'CONNECTING'];
   const src = data.source;
+  if (src.demo) return ['snap', 'DEMO'];
   if (conn !== 'live') return ['err', 'RECONNECTING'];
   const age = (Date.now() - new Date(src.deco_data_at || src.updated)) / 1000;
   if (age > 30) return ['err', 'STALE'];
@@ -102,11 +106,11 @@ function tick() {     // runs every second; touches only text, never rebuilds se
     badge.replaceChildren(h('i', { class: 'beat' }), label);
   }
   const age = Math.max(0, Math.round((Date.now() - new Date(src.deco_data_at || src.updated)) / 1000));
-  let t = src.deco === 'live' ? `data ${age}s old · poll ${src.poll_ms} ms` : `snapshot from ${dayTime(src.snapshot_at)}, not live`;
+  let t = src.demo ? 'invented data, generated in this browser' : src.deco === 'live' ? `data ${age}s old · poll ${src.poll_ms} ms` : `snapshot from ${dayTime(src.snapshot_at)}, not live`;
   if (src.deco === 'live' && src.deco_error) t += ' · deco slow, showing last good data';
   if (src.pihole === 'live' && src.pihole_error) t += ' · pi-hole slow, showing last good data';
   if (pendingRender) t += ' · paused while you select or click';
-  setText('age', t); setText('sb-age', src.deco === 'live' ? `${age}s old` : 'snapshot');
+  setText('age', t); setText('sb-age', src.demo ? 'demo data' : src.deco === 'live' ? `${age}s old` : 'snapshot');
 }
 function renderMasthead() {
   mount('masthead',
@@ -433,6 +437,7 @@ for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, () => { po
 document.addEventListener('selectionchange', flushIfIdle);
 
 function connect() {
+  if (DEMO) { startDemo(onData); return; }   // invented data from demo.js, no server involved
   const es = new EventSource('/api/stream');
   es.onopen = () => { conn = 'live'; tick(); };
   es.onmessage = ev => { try { onData(JSON.parse(ev.data)); } catch (e) { logLine(`err bad message: ${e.message}`, 'err'); } };

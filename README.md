@@ -1,56 +1,145 @@
 # homenet
 
-One live page for a TP-Link Deco mesh and a Pi-hole (v6). Black-and-green terminal look, updates pushed to the page without refreshing. Built on macOS: passwords are stored in the macOS Keychain.
+One live page for your TP-Link Deco mesh and your Pi-hole. See every device on the network, how much data each one is moving, what the Pi-hole is blocking, and act on it: rename or block a device, pause ad-blocking, allow or block a domain. Black-and-green terminal look. Updates are pushed to the page, so you never refresh.
 
-Defaults assume the Deco at `192.168.68.1` and the Pi-hole at `192.168.68.111`. Change them with the `DECO_HOST` and `PIHOLE_HOST` environment variables.
+![homenet overview: 16 devices online, topology, bandwidth, radio and Pi-hole panes](docs/screenshots/overview.png)
+
+*Every screenshot on this page comes from the built-in demo mode: all devices and numbers are invented.*
+
+## Try it without any hardware
+
+    git clone https://github.com/emailkb/homenet.git && cd homenet
+    python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+    ./run.sh
+
+Then open **http://127.0.0.1:8765/?demo=1**. The page runs on invented data generated in your browser: 16 devices with moving traffic and a Pi-hole with a live query log. Buttons answer "demo mode: nothing was changed". Nothing is sent to any device.
+
+## What you get
+
+**Devices.** A live table of everything on the mesh: name, address, band, a speed history per device, DNS queries and block rate per device, and when it was first seen. Filter by moving, 2.4 GHz, random MAC or unnamed; search by name, IP or MAC; sort any column. Rename a device. Block or unblock it, with a confirmation step.
+
+![Device table with filters, sparklines and per-device DNS stats](docs/screenshots/devices.png)
+
+**Pi-hole.** Blocking state, with pause for 5 minutes, 30 minutes or until you resume. A 24-hour chart of answered and blocked queries, the most blocked domains, the chattiest devices, and a live query log where every row has an "always allow" or "always block" button.
+
+![Pi-hole section: blocking state, 24 hour chart, top lists and live query log](docs/screenshots/pihole.png)
+
+**Also:** a text map of the mesh with the number of clients on each node, a bandwidth and radio-band summary, a log of devices joining and leaving, a session log, and a clock that ticks every second beside a counter showing how old the data is.
+
+It works on a phone too:
+
+<img src="docs/screenshots/mobile.png" alt="homenet on a phone-width screen" width="300">
+
+## Requirements
+
+- A TP-Link Deco mesh (developed on an M5 set) and a Pi-hole **v6** (the v6 REST API).
+- macOS. Passwords are stored in the macOS Keychain through the `keyring` package. Other platforms may work if `keyring` has a backend there, but only macOS has been tried.
+- Python 3.10 or newer. The Deco SDK needs a recent Python; 3.14 was used.
+- The machine running it must be able to reach both devices on your network.
 
 ## Install
-
-Needs Python 3.10 or newer (the Deco SDK needs a recent one; 3.14 was used).
 
     python3 -m venv .venv
     .venv/bin/pip install -r requirements.txt
 
 With uv: `uv venv --python 3.14 .venv && uv pip install --python .venv/bin/python -r requirements.txt`
 
-## Connect the devices (once)
+## Connect your devices (once)
 
     .venv/bin/python setup_credentials.py
 
-Prompts with hidden input (each password twice), tests the login, saves to the macOS Keychain (service `homenet`, accounts `deco` and `pihole`). No restart needed: the poller picks up new credentials on its next cycle.
+It asks for each password with hidden input (twice, to catch typos), tests the login, and saves it to the macOS Keychain (service `homenet`, accounts `deco` and `pihole`). Press Enter at a prompt to skip that device. No restart needed: the server picks up new credentials within a poll or two.
 
-- Use a Pi-hole app password (Pi-hole Settings), not the main password.
-- The Deco allows one admin session at a time, so close the TP-Link app while testing.
-- If Terminal.app cannot reach the Deco ("No route to host" even though `curl` works), the script saves the password untested and the server tests it on its first poll. The page header shows the result.
+- Use a Pi-hole **app password** (Pi-hole Settings, Web interface / API, "Configure app password"; it may need Expert mode on), not your main password. It works with two-factor on and can be revoked on its own.
+- The Deco allows **one admin session at a time**. Close the TP-Link phone app while connecting.
+- Passwords never go in a file, an environment variable, a log or the page.
 
 ## Run
 
-    ./run.sh                          # http://127.0.0.1:8765, this Mac only
-    HOMENET_HOST=0.0.0.0 ./run.sh     # open to the LAN: the page has no login, only do this on a trusted network
+    ./run.sh                          # http://127.0.0.1:8765, this machine only
+    HOMENET_HOST=0.0.0.0 ./run.sh     # open to your network (read Security first)
 
-Never name the variable `HOST`: zsh sets it to the machine's hostname, which would silently expose the server.
+Until a device is connected the page starts empty and says so in the header. If you put a `data/snapshot.json` in place (the same `devices` and `nodes` shape the API returns), it is shown as a clearly labelled snapshot.
 
-Without credentials the page starts empty and says so in the header. Writes are refused until the Deco or Pi-hole is connected. If you put a `data/snapshot.json` there (same shape the API returns: `devices` and `nodes`), it is shown as a clearly labelled snapshot. `data/` is git-ignored because it holds device names and MAC addresses.
+## How it works
 
-## How it stays live
+    Deco mesh ──┐                              ┌── page ┐
+                ├── poller ── shared state ────┼── page ├── GET /api/stream
+    Pi-hole ────┘  (background)   (cache)      └── page ┘
 
-The server polls the Deco and Pi-hole in the background and pushes every new overview to open pages over Server-Sent Events (`/api/stream`). Polling is fast while a page is open (`POLL_ACTIVE`, 0.3 s pause) and slow when none is (`POLL_IDLE`, 30 s). The clock ticks every second; data arrives as fast as the Deco answers (4-5 s per read) and the header shows how old it is. If a device hiccups, the last good data stays up for 45 s with a warning. A device that disappears stays listed for 60 s before it counts as having left. Join/leave events start 75 s after the server starts.
+- One background poller reads both devices **in parallel** and keeps the result in memory. Browsers only read that cache, so ten open tabs cost the Deco nothing extra.
+- Each new reading is pushed to every open page over Server-Sent Events (`/api/stream`). Polling is fast while a page is open (`POLL_ACTIVE`, 0.3 s pause) and slow when none is (`POLL_IDLE`, 30 s).
+- The Deco is slow: a client-list read takes 2 to 5 seconds. So data updates about every 5 seconds, and the header shows its age. Slow-changing data (mesh nodes, internet status, which node each client is on, the blocked list) refreshes about once a minute in a background thread.
+- If a device hiccups, the last good data stays on screen for 45 seconds with a warning. A device that disappears from the Deco's list stays listed for 60 seconds before it counts as having left, because the Deco drops sleeping devices for a few seconds at a time. Join and leave events start 75 seconds after the server starts.
+- A password a device **rejects** is never retried until you save a different one, so a typo cannot lock you out of the Deco.
+- The page builds every element with DOM calls and text nodes, never `innerHTML`: device names come from the network and are not trusted. Typing in a box, a click in progress and a text selection are never interrupted by an update.
 
-## What it does
+## Configuration
 
-- Devices: live table, per-device speed history, rename, block/unblock (Deco), DNS queries and block rate per device (Pi-hole).
-- Pi-hole: pause/resume with timer, 24 h chart, top blocked domains, query log, allow/deny a domain.
-- Activity: joins and leaves, kept in `data/seen.json` (git-ignored).
+| Variable | Default | Meaning |
+|---|---|---|
+| `DECO_HOST` | `192.168.68.1` | Address of the main Deco |
+| `PIHOLE_HOST` | `192.168.68.111` | Address of the Pi-hole |
+| `POLL_ACTIVE` | `0.3` | Seconds to pause between polls while a page is open |
+| `POLL_IDLE` | `30` | Seconds to pause between polls when no page is open |
+| `PORT` | `8765` | Port to serve on |
+| `HOMENET_HOST` | `127.0.0.1` | Address to bind. `0.0.0.0` opens it to your network |
 
-## Layout
+Do not name the bind variable `HOST`: zsh sets `$HOST` to your machine's hostname, which would silently expose the server.
 
-- `app/` FastAPI backend: `main.py` poller + API, `deco.py`, `pihole.py`, `store.py`.
-- `static/` the page: `index.html`, `app.css`, `app.js`, `fonts/` (VT323, IBM Plex Mono and Sans, Source Serif 4: all SIL Open Font License). The earlier light "paper" theme is at `/static/paper.html`.
-- Writes need an `X-Homenet: 1` header (blocks cross-site form posts). A rejected password is never retried until you save a new one, so the Deco is not locked out.
+## HTTP API
+
+| Method and path | What it does |
+|---|---|
+| `GET /api/overview` | The latest reading as JSON (devices, nodes, totals, Pi-hole, events) |
+| `GET /api/stream` | The same, pushed as Server-Sent Events after every poll |
+| `GET /api/pihole/queries` | The latest 30 Pi-hole queries |
+| `POST /api/devices/{mac}/block` and `/unblock` | Block or unblock a device on the Deco |
+| `POST /api/devices/{mac}/rename` | Rename a device (`{"name": "..."}`) |
+| `POST /api/pihole/blocking` | Turn blocking on or off (`{"enabled": false, "timer": 300}`) |
+| `POST /api/pihole/domains` | Add a domain to the allow or deny list (`{"domain": "...", "kind": "deny"}`) |
+
+Every `POST` needs the header `X-Homenet: 1`; without it the server answers 403. A web page on another site cannot send that header without a preflight, so it cannot trigger a block or a pause from another tab.
+
+## Security
+
+- **There is no login on the page.** It binds to `127.0.0.1` by default, so only the machine running it can reach it. Anyone who can open the page can block devices and pause ad-blocking. Only set `HOMENET_HOST=0.0.0.0` on a network you trust.
+- Credentials live in the macOS Keychain. `data/` is git-ignored because it holds device names, MAC addresses and join/leave history.
+- Block and allow/deny buttons ask for confirmation in the page before anything is sent.
+
+## Troubleshooting
+
+| Symptom | Cause and fix |
+|---|---|
+| Header says SNAPSHOT, or the Pi-hole section says "not connected" | No password in the Keychain yet. Run `setup_credentials.py` |
+| `[Errno 65] No route to host` in Terminal, but `curl` works | Terminal.app's Python is blocked from the local network. The setup script then saves the password untested and the server tests it on its first poll; the header shows the result. If it persists, allow Terminal under System Settings, Privacy & Security, Local Network |
+| Header says the Deco rejected the password | Run `setup_credentials.py` again with the right one. The server will not retry the old one |
+| Deco login fails while the TP-Link app is open | One admin session at a time. Close the app |
+| First load takes 10 to 30 seconds | The Deco is logging in. Later updates are faster |
+| The Pi-hole counts only one or two devices under "DNS" | Most devices are not using the Pi-hole for DNS. Point the router's DHCP DNS setting at the Pi-hole |
+| A phone shows up under a new address | Phones use random MAC addresses (tagged `random-mac`), and the address can change |
+
+## Project layout
+
+    app/                 FastAPI backend
+      main.py              poller, shared state, SSE stream and API
+      deco.py              TP-Link Deco adapter (one session, slow-data refresh thread)
+      pihole.py            Pi-hole v6 REST adapter
+      store.py             first/last seen, joins and leaves, speed history
+      config.py            hosts, poll timing, Keychain access
+    static/              the page
+      index.html, app.css, app.js
+      demo.js              the invented network behind /?demo=1
+      fonts/               VT323, IBM Plex Mono and Sans, Source Serif 4 (SIL Open Font License)
+      paper.html           an earlier light theme, kept at /static/paper.html
+    docs/screenshots/    the images above, taken in demo mode
+    setup_credentials.py   stores passwords in the Keychain
+    clear_events.py        clears the join/leave history (stop the server first)
 
 ## Known gaps
 
-- Block/unblock, rename, Pi-hole pause and allow/deny have not been tested against real hardware.
-- Per-device "pause Pi-hole for this device" is not built (needs Pi-hole groups).
-- The Deco gives no up/down labels in its web UI, so the speed direction comes from the SDK field names.
-- Only the Deco M5 mesh and Pi-hole v6 have been tried.
+- Block, unblock, rename, Pi-hole pause and allow/deny are written against the SDK and Pi-hole docs but have not been tested on real hardware.
+- No "pause the Pi-hole for this one device" (that needs Pi-hole groups).
+- The Deco's own web UI does not label upload and download; the direction comes from the SDK's field names.
+- Only a Deco M5 mesh and Pi-hole v6 have been tried.
+- No license has been chosen yet, so by default all rights are reserved. The bundled fonts are under the SIL Open Font License.
