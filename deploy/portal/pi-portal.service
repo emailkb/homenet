@@ -1,0 +1,18 @@
+[Unit]
+Description=Owner-only web portal behind Tailscale Serve
+After=network.target
+[Service]
+ExecStart=/opt/pi-portal/bin/caddy run --config /opt/pi-portal/Caddyfile --adapter caddyfile
+EnvironmentFile=/etc/pi-portal.env
+DynamicUser=yes
+StateDirectory=pi-portal
+StateDirectoryMode=0700
+Environment=HOME=/var/lib/pi-portal
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+Restart=on-failure
+RestartSec=5
+[Install]
+WantedBy=multi-user.target

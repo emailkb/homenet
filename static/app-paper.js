@@ -61,7 +61,8 @@ function renderMasthead() {
   const src = data.source;
   let cls = 'snap', text;
   if (src.deco === 'live') { cls = 'live'; text = `Live from the Deco${src.pihole === 'live' ? ' and Pi-hole' : ''}, updated ${clockS(src.updated)}`; }
-  else if (src.deco === 'error') { cls = 'err'; text = 'Deco login failed. Showing the last snapshot.'; }
+  else if (src.deco === 'error') { cls = 'err'; text = 'Deco unavailable. Mesh readings are not live.'; }
+  else if (['idle','stale','cached'].includes(src.deco)) { text = `Deco ${src.deco}. Last observation: ${dayTime(src.deco_data_at || src.snapshot_at)}.`; }
   else text = `Snapshot from ${dayTime(src.snapshot_at)}. Not live yet.`;
   mount('masthead', h('div', { class: 'wordmark' }, 'Home network'), h('div', { class: `status ${cls}` }, h('i'), text));
 }
@@ -276,7 +277,7 @@ function renderPihole() {
         h('p', { class: 'sub' }, `${ph.gravity.toLocaleString()} domains are on the blocklist. ${ph.blocked.toLocaleString()} of ${ph.total.toLocaleString()} queries were blocked in the last 24 hours (${Math.round(ph.percent)}%).`),
         h('div', { class: 'btnrow' }, paused
           ? h('button', { class: 'btn solid', onclick: () => act('/api/pihole/blocking', { enabled: true }) }, 'Resume blocking')
-          : [h('button', { class: 'btn', onclick: () => pause(300) }, 'Pause 5 minutes'), h('button', { class: 'btn', onclick: () => pause(1800) }, 'Pause 30 minutes'), h('button', { class: 'btn danger', onclick: () => pause(null) }, 'Pause until I resume')]),
+          : [h('button', { class: 'btn', onclick: () => pause(300) }, 'Pause 5 minutes'), h('button', { class: 'btn', onclick: () => pause(1800) }, 'Pause 30 minutes'), h('button', { class: 'btn danger', onclick: () => pause(14400) }, 'Pause 4 hours (maximum)')]),
         historyChart(ph.history)),
       h('div', {},
         h('h3', {}, 'Most blocked domains'),
@@ -312,7 +313,7 @@ function renderActivity() {
 
 function renderFooter() {
   const src = data.source;
-  mount('footer', h('span', {}, `Deco ${src.deco}${src.pihole === 'off' ? '' : `, Pi-hole ${src.pihole}`}. Refreshes every 5 seconds.`), h('span', {}, `Last update ${clockS(src.updated)}`));
+  mount('footer', h('span', {}, `Deco ${src.deco}${src.pihole === 'off' ? '' : `, Pi-hole ${src.pihole}`}. Mesh sampling stops when no page is visible.`), h('span', {}, `Last update ${clockS(src.updated)}`));
 }
 
 // ---------- loop ----------
@@ -325,6 +326,16 @@ async function refresh() {
   try { await load(); renderAll(); }
   catch (e) { if (!data) mount('hero', h('h1', {}, 'The server is not answering.', h('span', { class: 'second alert' }, e.message))); else toast(e.message); }
 }
-refresh();
-setInterval(() => { if (!document.hidden && !ui.confirm && !ui.editing) refresh(); }, 5000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+let stream = null;
+function detach() { if (stream) stream.close(); stream = null; }
+function attach() {
+  if (document.hidden || stream) return;
+  stream = new EventSource('/api/stream');
+  stream.onmessage = ev => {
+    if (ui.confirm || ui.editing) return;
+    data = JSON.parse(ev.data); queries = data.queries || []; renderAll();
+  };
+}
+attach();
+document.addEventListener('visibilitychange', () => document.hidden ? detach() : attach());
+addEventListener('pagehide',detach); addEventListener('pageshow',attach);

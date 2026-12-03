@@ -88,6 +88,9 @@ function badgeState() {
   const src = data.source;
   if (src.demo) return ['snap', 'DEMO'];
   if (conn !== 'live') return ['err', 'RECONNECTING'];
+  if (src.deco === 'idle') return ['snap','DECO IDLE'];
+  if (src.deco === 'stale' || src.deco === 'cached') return ['snap','LAST READING'];
+  if (src.deco === 'error') return ['err','DECO ERROR'];
   const age = (Date.now() - new Date(src.deco_data_at || src.updated)) / 1000;
   if (age > 30) return ['err', 'STALE'];
   if (src.deco === 'live') return ['live', 'LIVE'];
@@ -108,6 +111,7 @@ function tick() {     // runs every second; touches only text, never rebuilds se
   const age = Math.max(0, Math.round((Date.now() - new Date(src.deco_data_at || src.updated)) / 1000));
   let t = src.demo ? 'invented data, generated in this browser' : src.deco === 'live' ? `data ${age}s old · poll ${src.poll_ms} ms` : `snapshot from ${dayTime(src.snapshot_at)}, not live`;
   if (src.deco === 'live' && src.deco_error) t += ' · deco slow, showing last good data';
+  if (['idle','cached','stale','error'].includes(src.deco)) t = `Deco ${src.deco} · last observation ${dayTime(src.deco_data_at || src.snapshot_at)} · not live`;
   if (src.pihole === 'live' && src.pihole_error) t += ' · pi-hole slow, showing last good data';
   if (pendingRender) t += ' · paused while you select or click';
   setText('age', t); setText('sb-age', src.demo ? 'demo data' : src.deco === 'live' ? `${age}s old` : 'snapshot');
@@ -126,6 +130,7 @@ function topology() {
   const others = nodes.filter(n => n !== gw);
   const up = data.internet_up;
   const wan = up === false ? h('span', { class: 'bad' }, 'DOWN') : up === true ? h('span', { class: 'ok' }, 'UP') : h('span', { class: 'dim' }, '?? ');
+  if (!gw) return h('div', {class:'pane'}, h('div',{class:'t'},'topology'), 'No mesh sample yet.');
   const w = Math.max(...nodes.map(n => n.name.length), 4);
   const cnt = n => { const c = data.devices.filter(d => d.node === n.name && d.online).length; return c ? `  ${c} ${plural(c, 'client', 'clients')}` : ''; };
   const st = n => n.online === false ? h('span', { class: 'bad' }, '  OFFLINE') : null;
@@ -161,8 +166,8 @@ function renderHero() {
   mount('hero',
     h('div', {},
       prompt('homenet status'),
-      h('h1', {}, `${online.length} ${plural(online.length, 'device', 'devices')} online.`, h('span', { class: `second${alert ? ' alert' : ''}` }, second)),
-      out.map(t => h('p', { class: 'out' }, t))),
+      h('h1', {}, data.source.deco === 'live' || data.source.demo ? `${online.length} ${plural(online.length, 'device', 'devices')} online.` : 'Mesh data is not live.', h('span', { class: `second${alert ? ' alert' : ''}` }, data.source.deco === 'live' || data.source.demo || ph ? (data.source.deco !== 'live' && !data.source.demo && ph ? `Pi-hole blocking: ${ph.blocking}.` : second) : 'Waiting for a fresh Deco reading.')),
+      (data.source.deco === 'live' || data.source.demo ? out : []).map(t => h('p', { class: 'out' }, t))),
     topology());
 }
 
@@ -337,7 +342,7 @@ function renderPihole() {
         h('p', { class: 'note' }, `${ph.gravity.toLocaleString()} domains on the list. ${ph.blocked.toLocaleString()} of ${ph.total.toLocaleString()} queries blocked in the last 24 h (${Math.round(ph.percent)}%).`),
         h('div', { class: 'btnrow' }, paused
           ? h('button', { class: 'btn solid', onclick: () => act('/api/pihole/blocking', { enabled: true }) }, '[ resume blocking ]')
-          : [h('button', { class: 'btn', onclick: () => pause(300) }, '[ pause 5m ]'), h('button', { class: 'btn', onclick: () => pause(1800) }, '[ pause 30m ]'), h('button', { class: 'btn danger', onclick: () => pause(null) }, '[ pause until resumed ]')]),
+          : [h('button', { class: 'btn', onclick: () => pause(300) }, '[ pause 5m ]'), h('button', { class: 'btn', onclick: () => pause(1800) }, '[ pause 30m ]'), h('button', { class: 'btn danger', onclick: () => pause(14400) }, '[ pause 4h max ]')]),
         historyChart(ph.history)),
       h('div', {},
         prompt('pihole top --blocked'),
@@ -376,9 +381,9 @@ function recordPoll() {                 // runs for every message, even while re
   const src = data.source;
   if (data.version === lastVersion) return;
   lastVersion = data.version;
-  agg.down.push(data.totals.down); agg.up.push(data.totals.up);
+  if ((src.demo || src.deco === 'live') && (src.demo || !prev || prev.source.deco_data_at !== src.deco_data_at)) { agg.down.push(data.totals.down); agg.up.push(data.totals.up); }
   if (agg.down.length > 60) { agg.down.shift(); agg.up.shift(); }
-  if (prev) {
+  if (prev && prev.source.deco === 'live' && src.deco === 'live') {
     const was = new Map(prev.devices.filter(d => d.online).map(d => [d.mac, d]));
     const now = new Map(data.devices.filter(d => d.online).map(d => [d.mac, d]));
     for (const [m, d] of now) if (!was.has(m)) logLine(`+ ${d.name} (${d.ip}) joined`, 'joined');
@@ -436,14 +441,33 @@ addEventListener('pointerdown', () => { pointerDown = true; }, true);
 for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, () => { pointerDown = false; setTimeout(flushIfIdle, 0); }, true);   // after the click has fired
 document.addEventListener('selectionchange', flushIfIdle);
 
+async function renderQuality() {
+  if (DEMO || document.hidden) return;
+  try {
+    const r = await fetch('/api/network-quality', {cache:'no-store'}); if (!r.ok) throw Error();
+    const v = await r.json(); const ms = x => x == null ? '–' : `${x.toFixed(1)} ms`;
+    const row = (label, x) => `${label}: ${ms(x.latency_ms)} average · ${ms(x.jitter_ms)} variation · ${x.loss_pct == null ? 'unknown loss' : x.loss_pct+'% loss'}`;
+    const old = Date.now()-Date.parse(v.measured_at)>180000;
+    mount('quality', prompt('network quality'), h('p',{class:old?'warn':'note'},`${old?'Stale · ':''}Measured from the Pi at ${dayTime(v.measured_at)}; three pings per target. No Deco login.`),h('p',{},row('Gateway',v.gateway)),h('p',{},row('1.1.1.1',v.external)),h('p',{class:v.dns.answered?'':'warn'},`Pi-hole DNS: ${v.dns.answered?'answered':'no usable answer'} · ${ms(v.dns.latency_ms)}`));
+  } catch { mount('quality', prompt('network quality'), h('p',{class:'note'},'No Pi probe reading available.')); }
+}
+renderQuality(); setInterval(renderQuality,60000);
+let streamConnection = null;
 function connect() {
   if (DEMO) { startDemo(onData); return; }   // invented data from demo.js, no server involved
-  const es = new EventSource('/api/stream');
+  if (document.hidden || streamConnection) return;
+  const es = streamConnection = new EventSource('/api/stream');
   es.onopen = () => { conn = 'live'; tick(); };
   es.onmessage = ev => { try { onData(JSON.parse(ev.data)); } catch (e) { logLine(`err bad message: ${e.message}`, 'err'); } };
   es.onerror = () => { conn = 'down'; tick(); if (data) logLine('stream lost, reconnecting', 'err'); };   // the browser retries by itself
 }
 mount('hero', h('div', {}, prompt('homenet status', h('span', { class: 'cursor' })), h('p', { class: 'out' }, 'connecting to the Deco and Pi-hole. The first read can take 10 to 30 seconds while the Deco logs in.')));
 connect();
+function suspendViewer() { if (streamConnection) { streamConnection.close(); streamConnection = null; conn = 'down'; } }
+if (!DEMO) {
+  document.addEventListener('visibilitychange', () => document.hidden ? suspendViewer() : connect());
+  addEventListener('pagehide', suspendViewer);
+  addEventListener('pageshow', connect);
+}
 setInterval(tick, 1000);
 setInterval(() => { if (!document.hidden && data && conn === 'live') renderLog(); }, 5000);   // keeps log timestamps honest, cheap

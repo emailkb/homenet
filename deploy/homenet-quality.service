@@ -1,0 +1,17 @@
+[Unit]
+Description=Homenet connectivity checks (no Deco login)
+After=network-online.target
+[Service]
+Type=oneshot
+User=homenet
+DynamicUser=yes
+StateDirectory=homenet
+StateDirectoryMode=0700
+WorkingDirectory=/opt/homenet/app-root
+ExecStart=/usr/bin/python3 -B -m app.quality
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+UMask=0077
+TimeoutStartSec=20

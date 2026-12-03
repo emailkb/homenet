@@ -1,0 +1,26 @@
+/* Start with Pi-hole's own dark widget, popover and chart styles; do not recolor semantic alerts. */
+@import url('/admin/style/themes/default-dark.css');
+@font-face{font-family:SuiteDisplay;src:url('/static/fonts/vt323-latin-400-normal.woff2') format('woff2');font-display:swap}
+@font-face{font-family:SuiteText;src:url('/static/fonts/ibm-plex-sans-latin-400-normal.woff2') format('woff2');font-display:swap}
+.pi-suite{--canvas:#070d09;--panel:#101b14;--field:#0a120d;--rule:#32503b;--text:#d5e6d9;--muted:#a3bcaa;--signal:#65f395;--allowed-color:#46cd82;--blocked-color:#e27672;--cached-color:#71aee0;--other-color:#9da99f;color-scheme:dark}
+.pi-suite body,.pi-suite .content-wrapper{background:var(--canvas);color:var(--text);font:16px/1.5 SuiteText,sans-serif}
+.pi-suite .wrapper,.pi-suite .main-sidebar,.pi-suite .main-header .logo,.pi-suite .main-header .navbar,.pi-suite .main-footer{background:var(--field);color:var(--text)}
+.pi-suite .main-header .logo,.pi-suite .suite-page-title,.pi-suite .page-header h1,.pi-suite #login-box .logo-lg{font:normal 42px/1.1 SuiteDisplay,monospace!important;color:var(--signal)}
+.pi-suite .main-header .logo{font-size:34px!important;line-height:50px!important}
+.pi-suite .suite-page-title,.pi-suite .page-header{margin:20px 0 16px}.pi-suite .page-header{border-color:var(--rule)}
+.pi-suite .box,.pi-suite .box-footer,.pi-suite .nav-tabs-custom,.pi-suite .nav-tabs-custom .tab-content,.pi-suite .modal-content{background:var(--panel);color:var(--text);border-color:var(--rule);border-radius:2px;box-shadow:none}
+.pi-suite .box-header.with-border,.pi-suite .modal-header,.pi-suite .modal-footer{border-color:var(--rule)}
+.pi-suite .box .box-header,.pi-suite .box .box-title{color:var(--text)}
+.pi-suite .content .box-title{font-weight:600;font-size:18px;line-height:1.3}
+.pi-suite .text-muted,.pi-suite .help-block{color:var(--muted)}
+.pi-suite .sidebar-menu li.header,.pi-suite .sidebar-menu .treeview-menu{background:#0c160f}.pi-suite .sidebar-menu li.header{color:var(--muted)}
+.pi-suite .sidebar-menu>li.active>a,.pi-suite .sidebar-menu>li>a:hover,.pi-suite .sidebar-menu>li>a:focus{background:#173421;border-left-color:var(--signal)}
+.pi-suite :is(a,button,input,select,textarea,[tabindex]):focus-visible{outline:2px solid var(--signal);outline-offset:2px}
+.pi-suite .form-control,.pi-suite .input-group-addon,.pi-suite .dataTables_wrapper input[type=search]{background:var(--field);color:var(--text);border:1px solid #53735b;border-radius:2px}
+.pi-suite .form-control:disabled{color:#aab4aa;background:#263029}.pi-suite .btn-primary{background:#215d37;border-color:#4c9863;color:#f1fff4}.pi-suite .btn-primary:hover{background:#2a7445}
+.pi-suite table.table{font-variant-numeric:tabular-nums}.pi-suite .table thead th,.pi-suite .table tfoot th{background:#14251a;color:#c0dfc8}.pi-suite .table-bordered,.pi-suite .table-bordered>tbody>tr>td,.pi-suite .table-bordered>thead>tr>th{border-color:#2e4334}
+.pi-suite .table>tbody>tr.odd:not(.selected){background:#132118}.pi-suite .table>tbody>tr.even:not(.selected){background:#0f1912}.pi-suite .table>tbody>tr:not(.selected):hover{background:#203526}
+.pi-suite #all-queries,.pi-suite #domainsTable{font:400 13px/1.55 SuiteMono,monospace}
+.pi-suite .small-box[class*=bg-]{background:var(--panel)!important;border-radius:0;box-shadow:none;border-top:3px solid #65f395;color:var(--text)!important}.pi-suite .small-box.bg-red{border-color:#e27672}.pi-suite .small-box.bg-yellow{border-color:#dfb768}.pi-suite .small-box .icon{display:none}.pi-suite .small-box .statistic{font:normal 44px/1 SuiteDisplay,monospace}.pi-suite .small-box>.small-box-footer{background:var(--field);color:var(--text)}
+.pi-suite .login-page{justify-content:flex-start;padding:clamp(14px,6vh,64px) 14px;background:var(--canvas)}.pi-suite #login-box{width:440px;max-width:100%;border:1px solid var(--rule);padding:clamp(12px,3vw,24px)}.pi-suite #login-box section{padding:0!important}.pi-suite .login-logo{display:flex;align-items:center;gap:12px;justify-content:flex-start;margin:22px 0 6px}.pi-suite .loginpage-logo{width:32px;height:auto}.pi-suite .suite-login-note{color:var(--muted);margin:0 0 20px}.pi-suite #current-password,.pi-suite #loginform .btn{min-height:44px}.pi-suite #login-box [data-suite-nav]{margin:0}
+@media(max-width:600px){.pi-suite .content{padding-inline:10px}.pi-suite .content .box-title{font-size:17px}.pi-suite .dataTables_wrapper{max-width:100%;overflow-x:auto}.pi-suite .suite-page-title,.pi-suite .page-header h1{font-size:36px!important}.pi-suite .small-box .statistic{font-size:38px}}

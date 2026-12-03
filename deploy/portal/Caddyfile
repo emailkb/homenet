@@ -1,0 +1,58 @@
+{
+	admin off
+	auto_https off
+}
+http://:18766 {
+	bind 127.0.0.1
+	@denied not header Tailscale-User-Login {$PORTAL_LOGIN}
+	@monitor path /homenet /homenet/ /static/* /api/network-quality /api/overview /api/stream /api/pihole/queries /api/pihole/blocking /api/pihole/domains /api/devices/*
+	@dashboard path /homenet /homenet/
+	@dns path /admin /admin/* /api /api/*
+	route {
+		respond @denied "Not authorized" 403
+		header Cache-Control "no-store"
+		header Referrer-Policy "same-origin"
+		header X-Content-Type-Options "nosniff"
+		handle / {
+			root * /opt/pi-portal/site
+			rewrite * /index.html
+			file_server
+		}
+		# Keep Pi-hole's own script current; Pi-hole loads this hook synchronously in the head.
+		handle /admin/scripts/js/utils.js {
+			root * /opt/pi-portal/ui
+			rewrite * /pihole-shell.js
+			file_server
+		}
+		handle /suite/native-utils.js {
+			root * /var/www/html/admin/scripts/js
+			rewrite * /utils.js
+			file_server
+		}
+		@uiStyles path /suite/pihole.css
+		handle @uiStyles {
+			root * /opt/pi-portal/ui
+			file_server
+		}
+		handle @monitor {
+			rewrite @dashboard /
+			reverse_proxy 127.0.0.1:8765 {
+				header_up -Cookie
+				header_up -Authorization
+				header_up -X-FTL-SID
+				flush_interval -1
+			}
+		}
+		handle @dns {
+			reverse_proxy https://127.0.0.1:443 {
+				transport http {
+					tls_server_name pi.hole
+					tls_trusted_ca_certs /opt/homenet/certs/pihole-ca.crt
+				}
+				header_up Host pi.hole
+				header_up X-Forwarded-Proto https
+			}
+		}
+		respond 404
+	}
+}

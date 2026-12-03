@@ -6,10 +6,10 @@ Press Enter at a prompt to skip that device.
 """
 import getpass
 
-import httpx
 import keyring
 
 from app import config
+from app.pihole import login, pihole_client
 from tplink_deco_api import DecoClient
 
 
@@ -23,13 +23,11 @@ def test_deco(pw: str) -> str | None:
 
 def test_pihole(pw: str) -> str | None:
     try:
-        r = httpx.post(f"http://{config.PIHOLE_HOST}/api/auth", json={"password": pw}, timeout=8)
-        s = r.json().get("session", {})
-        if not s.get("valid"):
-            return s.get("message") or f"HTTP {r.status_code}"
-        if s.get("totp"):
-            return "2FA is on: create an app password in Pi-hole (Settings) and use that"
-        httpx.delete(f"http://{config.PIHOLE_HOST}/api/auth", headers={"X-FTL-SID": s["sid"]}, timeout=8)
+        with pihole_client(config.PIHOLE_HOST) as client:
+            session = login(client, pw)
+            client.delete("auth", headers={"X-FTL-SID": session["sid"]}).raise_for_status()
+            if session.get("totp"):
+                return "2FA is on: create an app password in Pi-hole (Settings) and use that"
         return None
     except Exception as e:
         return f"{type(e).__name__}: {e}"
@@ -47,7 +45,7 @@ def ask(label: str, name: str, tester):
         print(f"  {name}: the two entries differ. Nothing saved. Run this again.")
         return
     err = tester(pw)
-    if err and ("Errno 65" in err or "No route to host" in err):
+    if name == "deco" and err and ("Errno 65" in err or "No route to host" in err):
         # macOS can let curl through but block this Python from the home network when launched
         # from Terminal. The server (which can reach the device) tests the password instead and
         # shows the result in the page header; a rejected password is never retried.

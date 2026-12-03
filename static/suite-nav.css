@@ -1,0 +1,7 @@
+@font-face{font-family:SuiteMono;src:url('/static/fonts/ibm-plex-mono-latin-500-normal.woff2') format('woff2');font-weight:500;font-display:swap}
+[data-suite-nav]{display:flex;align-items:center;flex-wrap:wrap;gap:0 .55rem;padding:2px 0;margin:0 0 12px;background:#070e0a;border-block:1px solid #254a32;text-align:left;text-shadow:none;font:500 13px/1.25 SuiteMono,monospace}
+[data-suite-nav] a,[data-suite-nav] a:visited{display:inline-flex;align-items:center;min-height:44px;padding:0 .85em;color:#b5d9c0;text-decoration:none;border-bottom:2px solid transparent}
+[data-suite-nav] a[aria-current]{border-color:#60f294;color:#76ffa8}
+[data-suite-nav] a:hover,[data-suite-nav] a:focus-visible{color:#e2ffea;background:#153522;text-decoration:underline;text-underline-offset:4px}
+[data-suite-nav] a:focus-visible{outline:2px solid #78ffad;outline-offset:-3px}
+@media(max-width:400px){[data-suite-nav]{gap:0}[data-suite-nav] a{padding-inline:10px}}

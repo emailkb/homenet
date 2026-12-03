@@ -20,7 +20,7 @@ Then open **http://127.0.0.1:8765/?demo=1**. The page runs on invented data gene
 
 ![Device table with filters, sparklines and per-device DNS stats](docs/screenshots/devices.png)
 
-**Pi-hole.** Blocking state, with pause for 5 minutes, 30 minutes or until you resume. A 24-hour chart of answered and blocked queries, the most blocked domains, the chattiest devices, and a live query log where every row has an "always allow" or "always block" button.
+**Pi-hole.** Blocking state, with bounded pauses (5 minutes, 30 minutes or 4 hours). The native Pi-hole Admin is separate and applies its own policies. A 24-hour chart of answered and blocked queries, the most blocked domains, the chattiest devices, and a live query log.
 
 ![Pi-hole section: blocking state, 24 hour chart, top lists and live query log](docs/screenshots/pihole.png)
 
@@ -33,8 +33,8 @@ It works on a phone too:
 ## Requirements
 
 - A TP-Link Deco mesh (developed on an M5 set) and a Pi-hole **v6** (the v6 REST API).
-- macOS. Passwords are stored in the macOS Keychain through the `keyring` package. Other platforms may work if `keyring` has a backend there, but only macOS has been tried.
-- Python 3.10 or newer. The Deco SDK needs a recent Python; 3.14 was used.
+- macOS Keychain or Linux systemd credentials. The production deployment is a Raspberry Pi with an isolated Python runtime.
+- Python 3.14 or newer for the pinned Deco SDK.
 - The machine running it must be able to reach both devices on your network.
 
 ## Install
@@ -57,7 +57,7 @@ It asks for each password with hidden input (twice, to catch typos), tests the l
 ## Run
 
     ./run.sh                          # http://127.0.0.1:8765, this machine only
-    HOMENET_HOST=0.0.0.0 ./run.sh     # open to your network (read Security first)
+    # Access remotely with the owner-gated Tailscale portal or a trusted SSH tunnel.
 
 Until a device is connected the page starts empty and says so in the header. If you put a `data/snapshot.json` in place (the same `devices` and `nodes` shape the API returns), it is shown as a clearly labelled snapshot.
 
@@ -83,7 +83,7 @@ Until a device is connected the page starts empty and says so in the header. If 
 | `POLL_ACTIVE` | `0.3` | Seconds to pause between polls while a page is open |
 | `POLL_IDLE` | `30` | Seconds to pause between polls when no page is open |
 | `PORT` | `8765` | Port to serve on |
-| `HOMENET_HOST` | `127.0.0.1` | Address to bind. `0.0.0.0` opens it to your network |
+| `HOMENET_HOST` | `127.0.0.1` | Only accepted bind value in the launcher |
 
 Do not name the bind variable `HOST`: zsh sets `$HOST` to your machine's hostname, which would silently expose the server.
 
@@ -103,8 +103,8 @@ Every `POST` needs the header `X-Homenet: 1`; without it the server answers 403.
 
 ## Security
 
-- **There is no login on the page.** It binds to `127.0.0.1` by default, so only the machine running it can reach it. Anyone who can open the page can block devices and pause ad-blocking. Only set `HOMENET_HOST=0.0.0.0` on a network you trust.
-- Credentials live in the macOS Keychain. `data/` is git-ignored because it holds device names, MAC addresses and join/leave history.
+- **The loopback service trusts local processes, not LAN devices.** The launcher refuses non-loopback binding. Remote access uses a Tailscale identity check at the portal or an authenticated SSH tunnel. The `X-Homenet` header is a browser cross-site protection, not a password. Never start Uvicorn manually on a LAN address.
+- Credentials live in macOS Keychain or in systemd encrypted credential files on the Pi. The CA certificate deployed to `/opt/homenet/certs/` is public; do not copy the TLS private key. Replace the public CA copy if the Pi-hole CA is rotated. `data/` is private and git-ignored.
 - Block and allow/deny buttons ask for confirmation in the page before anything is sent.
 
 ## Troubleshooting

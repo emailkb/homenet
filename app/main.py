@@ -21,11 +21,13 @@ from pydantic import BaseModel
 from tplink_deco_api.exceptions import AuthenticationError
 
 from . import config
+from .audit import ActionAudit
 from .deco import DecoSource
 from .pihole import PiholeSource
 from .store import Store, now_iso
 
 ROOT = Path(__file__).resolve().parent.parent
+audit = ActionAudit(ROOT / 'data' / 'actions.sqlite3')
 store = Store(ROOT / "data" / "seen.json")
 (ROOT / "data").mkdir(exist_ok=True)
 try:   # data/snapshot.json is private to your network and not in git; without it the page starts empty
@@ -262,9 +264,7 @@ class Rename(BaseModel):
     name: str
 
 
-class Blocking(BaseModel):
-    enabled: bool
-    timer: int | None = None
+from .pihole import Blocking  # shared with the adapter so direct calls cannot bypass the timer cap
 
 
 class Domain(BaseModel):
@@ -283,7 +283,7 @@ def find_device(mac: str):
 async def block(mac: str, request: Request):
     guard(request)
     d = find_device(mac)
-    await run(need_live("deco").block, mac, d["name"], d.get("client_type", ""))
+    await run(audit.call, 'block', mac, need_live("deco").block, mac, d["name"], d.get("client_type", ""))
     await refresh_now()
     return {"ok": True}
 
@@ -291,7 +291,7 @@ async def block(mac: str, request: Request):
 @app.post("/api/devices/{mac}/unblock")
 async def unblock(mac: str, request: Request):
     guard(request)
-    await run(need_live("deco").unblock, mac)
+    await run(audit.call, 'unblock', mac, need_live("deco").unblock, mac)
     await refresh_now()
     return {"ok": True}
 
@@ -302,7 +302,7 @@ async def rename(mac: str, body: Rename, request: Request):
     name = body.name.strip()[:48]
     if not name:
         raise HTTPException(400, "name is empty")
-    await run(need_live("deco").rename, mac, name)
+    await run(audit.call, 'rename', mac, need_live("deco").rename, mac, name)
     await refresh_now()
     return {"ok": True}
 
@@ -310,7 +310,7 @@ async def rename(mac: str, body: Rename, request: Request):
 @app.post("/api/pihole/blocking")
 async def pihole_blocking(body: Blocking, request: Request):
     guard(request)
-    await run(need_live("pihole").set_blocking, body.enabled, body.timer)
+    await run(audit.call, 'resume' if body.enabled else 'pause', '' if body.enabled else f'{body.timer}s', need_live("pihole").set_blocking, body.enabled, body.timer)
     await refresh_now()
     return {"ok": True}
 
@@ -323,9 +323,17 @@ async def pihole_domain(body: Domain, request: Request):
     domain = body.domain.strip().lower()
     if not domain or " " in domain or "/" in domain:
         raise HTTPException(400, "not a valid domain")
-    await run(need_live("pihole").add_domain, domain, body.kind)
+    await run(audit.call, body.kind + '-domain', domain, need_live("pihole").add_domain, domain, body.kind)
     await refresh_now()
     return {"ok": True}
+
+
+@app.get('/api/network-quality')
+def network_quality():
+    try:
+        return json.loads((ROOT / 'data' / 'quality.json').read_text())
+    except (OSError, ValueError):
+        raise HTTPException(503, 'No connectivity sample available')
 
 
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")

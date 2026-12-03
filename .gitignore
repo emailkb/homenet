@@ -13,3 +13,6 @@ make_snapshot.py
 # Secrets never belong here (they live in the macOS Keychain), but just in case
 .env
 *.pem
+
+# Session checkpoints (may mention this network)
+archives/

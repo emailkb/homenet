@@ -1,0 +1,10 @@
+# Pi-hole and Homenet portal UI
+
+The portal supplies the shared navigation only at `/homenet/` and `/admin/*`. `/` still selects the tool. Pi-hole login, password handling, cookies, forms, APIs, blocking rules and DNS service remain native. The Pi-hole LAN site is unchanged.
+
+- `static/suite-nav.js` and `.css` provide the same navigation on each tool. The admin bar goes inside the content area so it doesn't interfere with AdminLTE's sidebar, and goes inside the box on login. Standalone Homenet at `/` doesn't show broken links to absent sibling apps.
+- `ui/pihole-shell.js` replaces a single parser-blocking script URL at the portal, loads the actual installed `/var/www/html/admin/scripts/js/utils.js` at `/suite/native-utils.js` synchronously, then adds the shared assets. No copy or patch of the vendor web tree; preserve the native script order. Never interpolate request or user data into this hook. Both the hook and the native script route sit after the owner check.
+- `ui/suite/pihole.css` builds on Pi-hole's native dark widget styles. Custom styles run only for default themes and outside forced-colors mode; explicit high-contrast or LCARS choices retain native styling. Self-hosted text/display fonts are served through Homenet.
+- Pi installation: Caddyfile in `/opt/pi-portal`, shell and stylesheet in `/opt/pi-portal/ui`, Homenet assets in `/opt/homenet/app-root/static`. Only `pi-portal.service` requires a restart for routing changes. No FTL/Homenet restart needed.
+- After a Pi-hole web update, check that the admin head still loads its native utility script synchronously at the same path. Verify login, dashboard, queries, domain groups, and DNS settings through HTTPS; both directions of navigation; phone width; no script exceptions; missing identity rejected; DNS and Homenet health. Do not exercise write controls in a UI smoke test.
+- Rollback for this deployment: the previous Caddyfile and Homenet index were saved on the Pi in `/opt/pi-portal/rollback-ui.GjlXmsfu`. Restoring those two files and restarting only `pi-portal` deactivates the overlay.

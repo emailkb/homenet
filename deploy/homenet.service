@@ -1,0 +1,29 @@
+[Unit]
+Description=Homenet local network dashboard
+After=network-online.target pihole-FTL.service
+Wants=network-online.target
+
+[Service]
+DynamicUser=yes
+StateDirectory=homenet
+StateDirectoryMode=0700
+WorkingDirectory=/opt/homenet/app-root
+Environment=PYTHONPATH=/opt/homenet/packages
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PIHOLE_HOST=127.0.0.1
+Environment=PIHOLE_TLS_NAME=pi.hole
+Environment=PIHOLE_CA_FILE=/opt/homenet/certs/pihole-ca.crt
+Environment=PIHOLE_LOCAL_CA_COMPAT=1
+LoadCredentialEncrypted=deco:/etc/credstore.encrypted/homenet/deco
+LoadCredentialEncrypted=pihole:/etc/credstore.encrypted/homenet/pihole
+ExecStart=/opt/homenet/python/bin/python3 -m uvicorn app.main:app --host 127.0.0.1 --port 8765 --loop asyncio --http h11 --no-proxy-headers --timeout-graceful-shutdown 8 --no-access-log
+Restart=on-failure
+RestartSec=15
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
